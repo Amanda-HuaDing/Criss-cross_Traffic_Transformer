@@ -24,6 +24,7 @@ CTT offers a unified framework capable of accommodating various analytical granu
 CTT/
 ├── README.md                 # Project documentation and setup instructions
 ├── main.py                   # Main entry point for training and testing the model
+├── grid_search_space_example.json  # Example configuration file for grid search
 ├── figure/                   # Figures and visualizations for the paper
 ├── layers/                   # Core neural network layer implementations
 │   ├── CTT_backbone.py      # Main CTT architecture with cross-attention mechanisms
@@ -36,7 +37,9 @@ CTT/
 │   ├── timefeatures.py      # Time feature extraction and encoding utilities
 │   ├── tools.py             # General utility functions for data processing
 │   ├── metrics.py           # Evaluation metrics and performance calculations
-│   └── masking.py           # Attention masking utilities
+│   ├── masking.py           # Attention masking utilities
+│   ├── grid_search.py       # Grid search module for hyperparameter tuning
+│   └── upsample.py          # Class distribution printing and upsampling utilities
 ├── data_provider/            # Data loading and preprocessing modules
 │   ├── data_loader.py       # Dataset classes for different traffic analysis levels
 │   └── data_factory.py      # Data factory for creating appropriate data loaders
@@ -94,19 +97,86 @@ For more detailed instructions, refer to the official [Tranalyzer2 documentation
 #### Encrypted traffic classification
 - Flow-level (ISCX-VPN2016)
 ```shell
-python -u main.py --data=ISCX-VPN2016 --mode=analysis --level=flow 
+python -u main.py --is_training --data=ISCX-VPN2016 --mode=analysis --level=flow 
 ```
 - Packet-level (ISCX-VPN2016)
 ```shell
-python -u main.py --data=ISCX-VPN2016 --mode=analysis --level=packet
+python -u main.py --is_training --data=ISCX-VPN2016 --mode=analysis --level=packet
 ```
 - Packet-to-flow level (ISCX-VPN2016)
 ```shell
-python -u main.py --data=ISCX-VPN2016 --mode=analysis --level=packet2flow
+python -u main.py --is_training --data=ISCX-VPN2016 --mode=analysis --level=packet2flow
 ```
+
+#### Handling class imbalance with upsampling
+
+For highly imbalanced datasets, you can enable **upsampling** on the training set to balance minority classes.  
+This is controlled by two arguments:
+
+- `--use_upsample`: enable upsampling on the training split
+- `--upsample_strategy`: strategy for target samples per class
+  - `balanced`: upsample all classes to the size of the largest class
+  - `median`: upsample to the median class size
+  - `mean`: upsample to the mean class size
+
+Example (flow-level classification with upsampling, ISCX-VPN2016):
+
+```shell
+python -u main.py --is_training --data=ISCX-VPN2016 --mode=analysis --level=flow --use_upsample --upsample_strategy balanced
+```
+
+#### Handling class imbalance with Focal Loss
+
+For highly imbalanced classification tasks, you can switch the loss function from standard cross-entropy to **Focal Loss** by setting the `--loss` argument to `Focal`:
+
+- Example (flow-level classification with Focal Loss, ISCX-VPN2016):
+
+```shell
+python -u main.py --is_training --data=ISCX-VPN2016 --mode=analysis --level=flow --loss Focal
+```
+
 #### Encrypted traffic forecasting
 - Flow-level (ISCX-VPN2016)
 ```shell
-python -u main.py --data=ISCX-VPN2016 --mode=pred --level=flow
+python -u main.py --is_training --data=ISCX-VPN2016 --mode=pred --level=flow 
+```
+- Lable-free flow-level (ISCX-VPN2016)
+```shell
+python -u main.py --is_training --data=ISCX-VPN2016 --mode=pred --level=flow --use_Label
 ```
 
+### Grid Search for Hyperparameter Tuning
+
+The project includes a grid search module for automatically finding optimal hyperparameters. The grid search supports tuning of key hyperparameters: `seq_len`（L）, `patch_len` (P), `stride` (S), and `factor` (c).
+
+#### Grid Search Options
+
+- `--grid_search`: Enable grid search mode
+- `--grid_search_space`: Path to custom search space JSON file (optional, uses default if not specified)
+- `--grid_search_metric`: Metric to optimize (`f1_score`, `accuracy`, or `loss`). Default: `f1_score`
+- `--grid_search_results_dir`: Directory to save grid search results. Default: `./grid_search_results`
+
+
+#### Basic Usage
+
+Enable grid search with default search space:
+```shell
+python -u main.py --is_training --grid_search --data=ISCX-VPN2016 --mode=analysis --level=flow
+```
+
+#### Custom Search Space
+
+You can specify a custom search space using a JSON file:
+```shell
+python -u main.py --is_training --grid_search --grid_search_space=grid_search_space_example.json --data=ISCX-VPN2016 --mode=analysis
+```
+
+The JSON file should follow this format:
+```json
+{
+  "seq_len": [32, 64, 128],
+  "patch_len": [2, 4, 8, 16],
+  "stride": [1, 2, 4, 8],
+  "factor": [5, 10, 20]
+}
+```

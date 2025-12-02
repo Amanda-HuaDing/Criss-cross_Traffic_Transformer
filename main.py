@@ -4,6 +4,7 @@ import torch
 from exp.exp_main import Exp_Main
 import random
 import numpy as np
+import json
 
 def set_seed(seed):
     random.seed(seed)
@@ -20,6 +21,7 @@ if __name__ == '__main__':
     # basic config
     parser.add_argument('--is_training', action='store_true', help='status')
     parser.add_argument('--model', type=str,  default='CTT', help='model name, options: [CTT]')
+    parser.add_argument('--model_id', type=str, default='test', help='model id for experiment tracking')
     parser.add_argument('--mode', type=str, default='analysis', help='analysis or pred is available')
     parser.add_argument('--level', type=str, default='flow', help='packet or flow or packet2flow is available')
     
@@ -76,6 +78,11 @@ if __name__ == '__main__':
     parser.add_argument('--learning_rate', type=float, default=0.0001, help='optimizer learning rate')
     parser.add_argument('--des', type=str, default='test', help='exp description')
     parser.add_argument('--loss', type=str, default='CE', help='loss function')
+    # upsampling for imbalanced classification
+    parser.add_argument('--use_upsample', action='store_true', help='whether to upsample minority classes in training set')
+    parser.add_argument('--upsample_strategy', type=str, default='balanced',
+                        choices=['balanced', 'median', 'mean'],
+                        help='upsampling strategy: balanced (to max), median (to median), mean (to mean)')
     parser.add_argument('--lradj', type=str, default='type3', help='adjust learning rate')
     parser.add_argument('--pct_start', type=float, default=0.3, help='pct_start')
 
@@ -84,6 +91,15 @@ if __name__ == '__main__':
     parser.add_argument('--gpu', type=int, default=1, help='gpu id')
     parser.add_argument('--use_multi_gpu', action='store_true', help='use multiple gpus')
     parser.add_argument('--devices', type=str, default='0,1,2,3', help='device ids of multile gpus')
+    
+    # grid search
+    parser.add_argument('--grid_search', action='store_true', help='enable grid search for hyperparameter tuning')
+    parser.add_argument('--grid_search_space', type=str, default=None, 
+                        help='path to JSON file with custom search space (optional)')
+    parser.add_argument('--grid_search_metric', type=str, default='f1_score', 
+                        help='metric to optimize in grid search: f1_score, accuracy, or loss')
+    parser.add_argument('--grid_search_results_dir', type=str, default='./grid_search_results',
+                        help='directory to save grid search results')
     
     # args = parser.parse_args()
     args, unknown = parser.parse_known_args()
@@ -114,6 +130,45 @@ if __name__ == '__main__':
     print('Args in experiment:')
     print(args)
 
+    # Grid search mode
+    if args.grid_search and args.is_training:
+        from utils.grid_search import run_grid_search, get_default_search_space
+        
+        # Load custom search space if provided
+        if args.grid_search_space and os.path.exists(args.grid_search_space):
+            with open(args.grid_search_space, 'r') as f:
+                search_space = json.load(f)
+            print(f"Loaded custom search space from {args.grid_search_space}")
+        else:
+            search_space = get_default_search_space()
+            print("Using default search space")
+        
+        print(f"Grid search will optimize: {args.grid_search_metric}")
+        print(f"Search space: {search_space}")
+        
+        # Run grid search
+        best_params, best_score = run_grid_search(
+            base_args=args,
+            search_space=search_space,
+            metric=args.grid_search_metric,
+            results_dir=args.grid_search_results_dir
+        )
+        
+        # Update args with best parameters
+        print(f"\n{'='*80}")
+        print("Updating arguments with best parameters from grid search:")
+        for key, value in best_params.items():
+            setattr(args, key, value)
+            print(f"  {key}: {value}")
+        print(f"{'='*80}\n")
+        
+        # Re-apply mode-specific settings after grid search
+        if args.mode == 'analysis':
+            args.pred_len = args.seq_len
+        else:
+            args.target = 'Label'
+            args.level = 'flow'
+    
     Exp = Exp_Main  
 
     if args.is_training:

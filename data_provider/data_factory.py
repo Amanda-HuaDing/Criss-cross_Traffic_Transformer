@@ -9,7 +9,6 @@ data_dict = {
 
 def data_provider(args, flag):
     Data = data_dict[args.level]
-    timeenc = 0 if args.embed != 'timeF' else 1
     if flag == 'test':
         shuffle_flag = False
         drop_last = True
@@ -29,8 +28,9 @@ def data_provider(args, flag):
         flag=flag,
         size=[args.seq_len, args.label_len, args.pred_len],
         features=args.features,
-        target=args.target,
-        timeenc=timeenc,
+        # upsample only for training split
+        use_upsample=getattr(args, 'use_upsample', False) if flag == 'train' else False,
+        upsample_strategy=getattr(args, 'upsample_strategy', 'balanced'),
     )
 
     print(flag, len(data_set))

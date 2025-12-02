@@ -13,7 +13,8 @@ warnings.filterwarnings('ignore')
 
 class Dataset_Flow(Dataset):
     def __init__(self, mode, use_Label, root_path, flag='train', size=None,
-                 features='S', Train_data_path=None, Test_data_path=None, Val_data_path=None):
+                 features='S', Train_data_path=None, Test_data_path=None, Val_data_path=None,
+                 use_upsample=False, upsample_strategy='balanced'):
 
         self.seq_len = size[0]
         self.label_len = size[1]
@@ -25,6 +26,8 @@ class Dataset_Flow(Dataset):
         self.mode = mode
         self.features = features
         self.use_Label = use_Label
+        self.use_upsample = use_upsample
+        self.upsample_strategy = upsample_strategy
 
         self.root_path = root_path
         self.Train_data_path = Train_data_path
@@ -62,16 +65,21 @@ class Dataset_Flow(Dataset):
         if self.use_Label:
             data['Label'] = Label
             
-        # Set data based on mode
-        if self.mode == 'pred':
-            self.data_x = data.values
-            self.data_y = Label.values
-        elif self.mode == 'analysis':
-            self.data_x = data.values
-            self.data_y = Label.values
+        # Set data based on mode (before upsampling)
+        self.data_x = data.values
+        self.data_y = Label.values
+        if self.mode == 'analysis':
             self.data_stamp = df_stamp.values
-        else:
-            raise ValueError('WRONG MODE!')
+
+        # Upsample only on training split and classification setting
+        if flag == 'train' and self.use_upsample:
+            from utils.upsample import upsample_data
+            self.data_x, self.data_y = upsample_data(
+                self.data_x,
+                self.data_y,
+                strategy=self.upsample_strategy,
+                random_state=42,
+            )
 
     def __getitem__(self, index):
         if self.mode == 'pred':
@@ -100,7 +108,8 @@ class Dataset_Flow(Dataset):
     
 class Dataset_Packet(Dataset):
     def __init__(self, mode, use_Label, root_path, flag='train', size=None,
-                 features='MS', Train_data_path=None, Test_data_path=None, Val_data_path=None):
+                 features='MS', Train_data_path=None, Test_data_path=None, Val_data_path=None,
+                 use_upsample=False, upsample_strategy='balanced'):
 
         self.seq_len = size[0]
         self.label_len = size[1]
@@ -110,6 +119,8 @@ class Dataset_Packet(Dataset):
         type_map = {'train': 0, 'val': 1, 'test': 2}
         self.set_type = type_map[flag]
         self.features = features
+        self.use_upsample = use_upsample
+        self.upsample_strategy = upsample_strategy
 
         self.root_path = root_path
         self.Train_data_path = Train_data_path
@@ -150,6 +161,15 @@ class Dataset_Packet(Dataset):
         self.data_x = data.values
         self.data_y = Label.values
         self.data_stamp = df_stamp.values
+
+        if flag == 'train' and self.use_upsample:
+            from utils.upsample import upsample_data
+            self.data_x, self.data_y = upsample_data(
+                self.data_x,
+                self.data_y,
+                strategy=self.upsample_strategy,
+                random_state=42,
+            )
         
     def __getitem__(self, index):
         s_begin = index
@@ -166,7 +186,8 @@ class Dataset_Packet(Dataset):
     
 class Dataset_Packet2Flow(Dataset):
     def __init__(self, mode, use_Label, root_path, flag='train', size=None,
-                 features='S', Train_data_path=None, Test_data_path=None, Val_data_path=None, scale=False, timeenc=0):
+                 features='S', Train_data_path=None, Test_data_path=None, Val_data_path=None, scale=False, timeenc=0,
+                 use_upsample=False, upsample_strategy='balanced'):
         
 
         self.seq_len = size[0]
@@ -179,6 +200,8 @@ class Dataset_Packet2Flow(Dataset):
         self.mode = mode
         self.features = features
         self.scale = scale
+        self.use_upsample = use_upsample
+        self.upsample_strategy = upsample_strategy
 
         self.root_path = root_path
         self.Train_data_path = Train_data_path
@@ -230,6 +253,15 @@ class Dataset_Packet2Flow(Dataset):
         
         self.data_x = np.array(chunks) 
         self.data_y = np.array(chunks_Label)
+
+        if flag == 'train' and self.use_upsample:
+            from utils.upsample import upsample_data
+            self.data_x, self.data_y = upsample_data(
+                self.data_x,
+                self.data_y,
+                strategy=self.upsample_strategy,
+                random_state=42,
+            )
         
     def __getitem__(self, index):
         # At this time, data_y is the label sequence of data_x
